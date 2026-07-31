@@ -1,0 +1,34 @@
+{
+  "name": "ai-studio-applet",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build && rm -rf dist && mv out dist",
+    "lint": "next lint",
+    "clean": "rm -rf .next dist out"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^3.9.0",
+    "autoprefixer": "^10.5.4",
+    "clsx": "^2.1.1",
+    "firebase": "^12.17.0",
+    "framer-motion": "^11.18.2",
+    "lucide-react": "^0.412.0",
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.12.7",
+    "tailwind-merge": "^2.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.5",
+    "postcss": "^8.4.39",
+    "tailwindcss": "^3.4.4",
+    "typescript": "^5.5.3"
+  }
+}

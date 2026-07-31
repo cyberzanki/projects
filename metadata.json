@@ -1,0 +1,6 @@
+{
+  "name": "NZ Trading Pro",
+  "description": "لوحة تحكم وتداول احترافية لشركاء Exness وبوتات الذهب وقاعدة بيانات التراخيص",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
