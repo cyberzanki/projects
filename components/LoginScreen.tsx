@@ -2,9 +2,7 @@
 
 import React, { useState } from 'react';
 import { TrendingUp, Lock, User, ShieldCheck } from 'lucide-react';
-import { auth, db } from '@/lib/firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { supabase } from '@/lib/supabase';
 import { INITIAL_ACCOUNT, INITIAL_POSITIONS, INITIAL_PENDING, INITIAL_HISTORY, INITIAL_PNL_HISTORY } from '@/lib/data';
 
 interface LoginScreenProps {
@@ -25,33 +23,64 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
     try {
       if (isSignUp) {
-        const userCred = await createUserWithEmailAndPassword(auth, email, password);
-        // Initialize user data in Firestore
-        await setDoc(doc(db, 'users', userCred.user.uid), {
-          account: INITIAL_ACCOUNT,
-          positions: INITIAL_POSITIONS,
-          pendingOrders: INITIAL_PENDING,
-          history: INITIAL_HISTORY,
-          pnlHistory: INITIAL_PNL_HISTORY,
-          createdAt: new Date(),
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
         });
-        if (onLoginSuccess) onLoginSuccess(userCred.user.email || '');
+
+        if (error) {
+          throw error;
+        }
+
+        if (data.user) {
+          // Initialize user data in Supabase `user_data` table
+          const { error: dbError } = await supabase.from('user_data').upsert(
+            {
+              user_id: data.user.id,
+              collection: 'user_data',
+              data: {
+                account: INITIAL_ACCOUNT,
+                positions: INITIAL_POSITIONS,
+                pendingOrders: INITIAL_PENDING,
+                history: INITIAL_HISTORY,
+                pnlHistory: INITIAL_PNL_HISTORY,
+                createdAt: new Date().toISOString(),
+              },
+            },
+            { onConflict: 'user_id,collection' }
+          );
+
+          if (dbError) {
+            console.error('Error creating initial user data:', dbError);
+          }
+
+          if (onLoginSuccess) onLoginSuccess(data.user.email || '');
+        }
       } else {
-        const userCred = await signInWithEmailAndPassword(auth, email, password);
-        if (onLoginSuccess) onLoginSuccess(userCred.user.email || '');
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (error) {
+          throw error;
+        }
+
+        if (data.user && onLoginSuccess) {
+          onLoginSuccess(data.user.email || '');
+        }
       }
     } catch (err: any) {
       console.error(err);
-      if (err.code === 'auth/email-already-in-use') {
+      const msg = err?.message?.toLowerCase() || '';
+      if (msg.includes('already registered') || msg.includes('already in use')) {
         setErrorMsg('البريد الإلكتروني مستخدم بالفعل');
-      } else if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+      } else if (msg.includes('invalid login credentials') || msg.includes('wrong password') || msg.includes('user not found')) {
         setErrorMsg('بيانات الدخول غير صحيحة');
-      } else if (err.code === 'auth/weak-password') {
-        setErrorMsg('كلمة المرور ضعيفة جداً');
-      } else if (err.code === 'auth/operation-not-allowed') {
-        setErrorMsg('يرجى تفعيل تسجيل الدخول بالبريد الإلكتروني في إعدادات Firebase');
+      } else if (msg.includes('password should be') || msg.includes('weak password')) {
+        setErrorMsg('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
       } else {
-        setErrorMsg('حدث خطأ أثناء الاتصال بالخادم');
+        setErrorMsg(err.message || 'حدث خطأ أثناء الاتصال بالخادم');
       }
     } finally {
       setLoading(false);
@@ -120,6 +149,16 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           >
             {loading ? 'جاري التحميل...' : isSignUp ? 'إنشاء حساب جديد' : 'دخول لوحة التحكم'}
           </button>
+
+          {onLoginSuccess && (
+            <button
+              type="button"
+              onClick={() => onLoginSuccess('trader@nztradingpro.com')}
+              className="w-full py-3 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold text-xs transition-all cursor-pointer mt-2"
+            >
+              الدخول كزائر / تجربة بدون تسجيل (Demo Mode)
+            </button>
+          )}
           
           <div className="text-center mt-4">
             <button

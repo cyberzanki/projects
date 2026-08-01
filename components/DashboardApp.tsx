@@ -19,9 +19,7 @@ import { DeveloperView } from '@/components/views/DeveloperView';
 import { GenerateLicenseView } from '@/components/views/GenerateLicenseView';
 
 import { useAuth } from '@/lib/AuthContext';
-import { auth, db } from '@/lib/firebase';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { signOut } from 'firebase/auth';
+import { supabase } from '@/lib/supabase';
 import { 
   INITIAL_LICENSES, 
   INITIAL_HISTORY,
@@ -33,50 +31,85 @@ import {
 } from '@/lib/data';
 
 export default function DashboardApp() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, logout, loginAsGuest } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [currentPage, setCurrentPage] = useState('overview');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [cmdOpen, setCmdOpen] = useState(false);
 
   const [userData, setUserData] = useState<any>(null);
-  const [dataLoading, setDataLoading] = useState(true);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
-    if (user && user.uid) {
-      const unsub = onSnapshot(doc(db, 'users', user.uid), (docSnap) => {
-        if (docSnap.exists()) {
-          setUserData(docSnap.data());
+    let isMounted = true;
+    const userId = user?.uid || user?.id;
+
+    async function loadUserData() {
+      if (userId && userId !== 'DEMO-TRADER-VIP') {
+        try {
+          const { data } = await supabase
+            .from('user_data')
+            .select('data')
+            .eq('user_id', userId)
+            .eq('collection', 'user_data')
+            .maybeSingle();
+
+          if (isMounted && data?.data) {
+            setUserData(data.data);
+          }
+        } catch (err) {
+          console.error('Error fetching user data from Supabase:', err);
         }
-        setDataLoading(false);
-      }, (err) => {
-        console.error(err);
-        setDataLoading(false);
-      });
-      return () => unsub();
+      }
+    }
+
+    loadUserData();
+
+    if (userId && userId !== 'DEMO-TRADER-VIP') {
+      const channel = supabase
+        .channel(`user_data_${userId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'user_data',
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (payload.new && (payload.new as any).data) {
+              setUserData((payload.new as any).data);
+            }
+          }
+        )
+        .subscribe();
+
+      return () => {
+        isMounted = false;
+        supabase.removeChannel(channel);
+      };
     } else {
-      setUserData(null);
-      setDataLoading(false);
+      return () => {
+        isMounted = false;
+      };
     }
   }, [user]);
 
-  if (!mounted || authLoading || (user && dataLoading)) {
+  if (!mounted) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-[#070A12] text-white">
         <div className="flex flex-col items-center gap-3">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-          <span className="text-sm font-medium text-slate-400">جاري تحميل لوحة التحكم...</span>
         </div>
       </div>
     );
   }
 
   if (!user) {
-    return <LoginScreen />;
+    return <LoginScreen onLoginSuccess={() => loginAsGuest()} />;
   }
 
   const account = userData?.account || INITIAL_ACCOUNT;
@@ -84,6 +117,7 @@ export default function DashboardApp() {
   const pendingOrders = userData?.pendingOrders || INITIAL_PENDING;
   const history = userData?.history || INITIAL_HISTORY;
   const pnlHistory = userData?.pnlHistory || INITIAL_PNL_HISTORY;
+  const userIdStr = user.uid || user.id || 'TRADER';
 
   const renderView = () => {
     switch (currentPage) {
@@ -140,7 +174,7 @@ export default function DashboardApp() {
       <Sidebar 
         currentPage={currentPage}
         onSelectPage={setCurrentPage}
-        partnerId={user.uid.slice(0, 7).toUpperCase()}
+        partnerId={userIdStr.slice(0, 7).toUpperCase()}
         botCount={4}
         marketCount={12}
         hasRiskAlert={false}
@@ -150,7 +184,7 @@ export default function DashboardApp() {
         <Navbar 
           onOpenCmd={() => setCmdOpen(true)}
           onSelectPage={setCurrentPage}
-          onLogout={() => signOut(auth)}
+          onLogout={logout}
           theme={theme}
           onToggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
           alertCount={0}
