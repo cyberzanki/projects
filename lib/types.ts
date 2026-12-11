@@ -80,10 +80,21 @@ export interface License {
   bot_name: string;
   duration_days: number;
   expiry_date: string;
-  status: 'active' | 'suspended' | 'expired';
+  status: 'active' | 'suspended' | 'expired' | 'revoked';
   created_at: string;
   user_id?: string;
   notes?: string;
+  key_hint?: string;
+  last_check_at?: string | null;
+  last_check_ok?: boolean | null;
+  check_count?: number;
+}
+
+export interface IssueLicenseInput {
+  botName: string;
+  clientName: string;
+  terminalAccount: number;
+  days: number;
 }
 
 export interface Strategy {

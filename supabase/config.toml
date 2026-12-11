@@ -1,0 +1,5 @@
+# Only the settings this repository depends on.
+[functions.license-verify]
+# MetaTrader terminals call this endpoint without a Supabase user session.
+# Requests are validated in code and answered with an HMAC-signed body.
+verify_jwt = false

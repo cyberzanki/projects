@@ -2,17 +2,18 @@
 
 import React, { useState } from 'react';
 import { License } from '@/lib/types';
+import type { LicenseIssuer } from '@/hooks/useLicenses';
 import { BOTS } from '@/lib/data';
 import { PlusCircle, Copy, CheckCircle } from 'lucide-react';
 import { toast } from '@/lib/toast';
 
 interface GenerateLicenseViewProps {
-  onAddLicense: (lic: License) => void;
+  onIssue: LicenseIssuer;
   selectedBotPreset?: string;
 }
 
 export function GenerateLicenseView({
-  onAddLicense,
+  onIssue,
   selectedBotPreset = '',
 }: GenerateLicenseViewProps) {
   const [botName, setBotName] = useState<string>(selectedBotPreset || BOTS[0].name);
@@ -20,16 +21,11 @@ export function GenerateLicenseView({
   const [clientName, setClientName] = useState<string>('');
   const [terminalAccount, setTerminalAccount] = useState<string>('');
   const [generatedLic, setGeneratedLic] = useState<License | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const generateKey = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const seg = () =>
-      Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    return `NZ-${seg()}-${seg()}-${seg()}-${seg()}`;
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!clientName.trim()) {
       toast('يرجى كتابة اسم العميل', 'err');
       return;
@@ -39,24 +35,17 @@ export function GenerateLicenseView({
       return;
     }
 
-    const key = generateKey();
-    const expiry = new Date();
-    expiry.setDate(expiry.getDate() + duration);
-
-    const newLic: License = {
-      license_key: key,
-      client_name: clientName.trim(),
-      terminal_account: Number(terminalAccount.trim()),
-      bot_name: botName,
-      duration_days: duration,
-      expiry_date: expiry.toISOString().slice(0, 10),
-      status: 'active',
-      created_at: new Date().toISOString(),
-    };
-
-    onAddLicense(newLic);
-    setGeneratedLic(newLic);
-    toast('تم إصدار المفتاح وإضافته لقاعدة البيانات');
+    setSubmitting(true);
+    const lic = await onIssue({
+      botName,
+      clientName: clientName.trim(),
+      terminalAccount: Number(terminalAccount.trim()),
+      days: duration,
+    });
+    setSubmitting(false);
+    if (!lic) return;
+    setGeneratedLic(lic);
+    toast('تم إصدار المفتاح من الخادم. انسخه الآن، ما راح يظهر كاملاً مرة ثانية');
   };
 
   const handleCopy = (text: string) => {
@@ -148,9 +137,10 @@ export function GenerateLicenseView({
           <div className="flex gap-2 pt-2">
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-semibold text-xs shadow-lg shadow-blue-500/25 transition-all cursor-pointer"
+              disabled={submitting}
+              className="px-6 py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-semibold text-xs shadow-lg shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
-              إصدار الترخيص الآن
+              {submitting ? 'جاري الإصدار...' : 'إصدار الترخيص الآن'}
             </button>
 
             <button

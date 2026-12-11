@@ -1,21 +1,22 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { License, Bot } from '@/lib/types';
+import React, { useState } from 'react';
+import { License } from '@/lib/types';
 import { BOTS } from '@/lib/data';
-import { Key, Copy, Share2, QrCode, CheckCircle, AlertCircle, X, Download } from 'lucide-react';
+import { Key, Copy } from 'lucide-react';
+import type { LicenseIssuer, LicenseToggler } from '@/hooks/useLicenses';
 import { toast } from '@/lib/toast';
 
 interface KeysViewProps {
   licenses: License[];
-  onAddLicense: (lic: License) => void;
-  onToggleStatus: (key: string) => void;
+  onIssue: LicenseIssuer;
+  onToggleStatus: LicenseToggler;
   selectedBotPreset?: string;
 }
 
 export function KeysView({
   licenses,
-  onAddLicense,
+  onIssue,
   onToggleStatus,
   selectedBotPreset = '',
 }: KeysViewProps) {
@@ -24,9 +25,7 @@ export function KeysView({
   const [terminalAccount, setTerminalAccount] = useState<string>('');
   const [clientName, setClientName] = useState<string>('');
   const [lastGenerated, setLastGenerated] = useState<License | null>(null);
-
-  const [qrModalLicense, setQrModalLicense] = useState<License | null>(null);
-  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (selectedBotPreset !== prevPreset) {
     setPrevPreset(selectedBotPreset);
@@ -35,84 +34,34 @@ export function KeysView({
     }
   }
 
-  const generateLicenseKeyStr = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const seg = () =>
-      Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    return `NZ-${seg()}-${seg()}-${seg()}-${seg()}`;
-  };
-
-  const handleGenerate = (e: React.FormEvent) => {
+  const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!terminalAccount.trim() || !/^\d+$/.test(terminalAccount.trim())) {
       toast('يرجى إدخال رقم حساب Terminal صحيح (أرقام فقط)', 'err');
       return;
     }
+    if (!clientName.trim()) {
+      toast('يرجى كتابة اسم العميل', 'err');
+      return;
+    }
 
-    const key = generateLicenseKeyStr();
-    const expiry = new Date();
-    expiry.setDate(expiry.getDate() + 30);
-
-    const newLic: License = {
-      license_key: key,
-      client_name: clientName.trim() || 'عميل افتراضي',
-      terminal_account: Number(terminalAccount.trim()),
-      bot_name: botName,
-      duration_days: 30,
-      expiry_date: expiry.toISOString().slice(0, 10),
-      status: 'active',
-      created_at: new Date().toISOString(),
-    };
-
-    onAddLicense(newLic);
-    setLastGenerated(newLic);
-    toast(`تم إنشاء وتثبيت المفتاح: ${key}`);
+    setSubmitting(true);
+    const lic = await onIssue({
+      botName,
+      clientName: clientName.trim(),
+      terminalAccount: Number(terminalAccount.trim()),
+      days: 30,
+    });
+    setSubmitting(false);
+    if (!lic) return;
+    setLastGenerated(lic);
+    toast('تم إصدار المفتاح من الخادم. انسخه الآن، ما راح يظهر كاملاً مرة ثانية');
   };
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
     toast('تم نسخ المفتاح إلى الحافظة');
-  };
-
-  // Canvas QR Code Generator Effect
-  useEffect(() => {
-    if (!qrModalLicense || !qrCanvasRef.current) return;
-    const canvas = qrCanvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Draw stylized QR pattern based on hash
-    const text = qrModalLicense.license_key;
-    ctx.fillStyle = '#050810';
-    const gridSize = 21;
-    const cellSize = canvas.width / gridSize;
-
-    for (let r = 0; r < gridSize; r++) {
-      for (let c = 0; c < gridSize; c++) {
-        // Simple deterministic pattern for visual QR effect
-        const charCode = text.charCodeAt((r * gridSize + c) % text.length);
-        if (
-          (r < 7 && c < 7) || // Top-left finder
-          (r < 7 && c > gridSize - 8) || // Top-right finder
-          (r > gridSize - 8 && c < 7) || // Bottom-left finder
-          (r + c + charCode) % 3 === 0
-        ) {
-          ctx.fillRect(c * cellSize, r * cellSize, cellSize - 0.5, cellSize - 0.5);
-        }
-      }
-    }
-  }, [qrModalLicense]);
-
-  const downloadQR = () => {
-    if (!qrCanvasRef.current) return;
-    const link = document.createElement('a');
-    link.download = `NZ_License_${qrModalLicense?.license_key}.png`;
-    link.href = qrCanvasRef.current.toDataURL();
-    link.click();
-    toast('تم تنزيل رمز QR بنجاح');
   };
 
   return (
@@ -169,28 +118,31 @@ export function KeysView({
             </div>
 
             <div>
-              <label className="block text-slate-400 mb-1">اسم العميل (اختياري)</label>
+              <label className="block text-slate-400 mb-1">اسم العميل *</label>
               <input
                 type="text"
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
                 placeholder="خالد العنزي"
                 className="w-full bg-[#151C2E] border border-white/10 rounded-lg px-3 py-2 text-slate-100 outline-none"
+                maxLength={120}
+                required
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-semibold text-xs shadow-lg shadow-blue-500/25 transition-all cursor-pointer mt-2"
+              disabled={submitting}
+              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-semibold text-xs shadow-lg shadow-blue-500/25 transition-all cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-wait"
             >
-              توليد المفتاح المشفّر الآن
+              {submitting ? 'جاري الإصدار من الخادم...' : 'إصدار مفتاح 30 يوم'}
             </button>
           </form>
 
           {/* Result Output Box */}
           {lastGenerated && (
             <div className="p-4 rounded-lg bg-cyan-500/10 border border-cyan-500/30 space-y-2 animate-in fade-in">
-              <div className="text-[11px] text-cyan-300 font-semibold">تم إصدار الترخيص بنجاح:</div>
+              <div className="text-[11px] text-cyan-300 font-semibold">تم إصدار الترخيص. انسخه الآن، الخادم ما يحفظ إلا بصمته:</div>
               <div className="font-mono text-base font-semibold text-cyan-400 break-all select-all">
                 {lastGenerated.license_key}
               </div>
@@ -205,14 +157,6 @@ export function KeysView({
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>نسخ المفتاح</span>
-                </button>
-
-                <button
-                  onClick={() => setQrModalLicense(lastGenerated)}
-                  className="flex items-center gap-1 px-3 py-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200"
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>رمز QR</span>
                 </button>
               </div>
             </div>
@@ -240,8 +184,9 @@ export function KeysView({
             <div className="p-4 rounded-lg bg-[#151C2E] border border-white/5">
               <div className="font-semibold text-blue-400 mb-1">3. التحقق الأوتوماتيكي الفوري</div>
               <div>
-                يتحقق البوت لحظياً من رقم حساب Terminal والمفتاح. في حال تم إيقافه أو انتهاء الصلاحية
-                يتوقف التداول تلقائياً لحماية حقوقك.
+                البوت يتحقق من الخادم عند التشغيل ثم كل ساعة (رقم الحساب + المفتاح + اسم البوت). إذا
+                انوقف المفتاح أو انتهى، البوت يوقف فتح صفقات جديدة ويترك الصفقات المفتوحة تكمل إدارتها.
+                لازم العميل يضيف رابط التحقق في Tools &gt; Options &gt; Expert Advisors &gt; Allow WebRequest.
               </div>
             </div>
           </div>
@@ -268,7 +213,7 @@ export function KeysView({
               </thead>
               <tbody className="divide-y divide-white/5">
                 {licenses.map((lic) => (
-                  <tr key={lic.license_key} className="hover:bg-white/[0.02]">
+                  <tr key={lic.id ?? lic.license_key} className="hover:bg-white/[0.02]">
                     <td className="whitespace-nowrap py-3 px-4 font-mono font-semibold text-blue-400 select-all">
                       {lic.license_key}
                     </td>
@@ -284,34 +229,20 @@ export function KeysView({
                             : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
                         }`}
                       >
-                        {lic.status === 'active' ? 'فعّال' : 'موقوف'}
+                        {lic.status === 'active'
+                          ? 'فعّال'
+                          : lic.status === 'expired'
+                            ? 'منتهي'
+                            : lic.status === 'revoked'
+                              ? 'ملغي'
+                              : 'موقوف'}
                       </span>
                     </td>
                     <td className="whitespace-nowrap py-3 px-4">
                       <div className="flex items-center gap-1.5">
                         <button
-                          onClick={() => handleCopy(lic.license_key)}
-                          className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-[11px] text-slate-300"
-                        >
-                          نسخ
-                        </button>
-
-                        <button
-                          onClick={() => setQrModalLicense(lic)}
-                          className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-[11px] text-slate-300"
-                        >
-                          QR
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            onToggleStatus(lic.license_key);
-                            toast(
-                              lic.status === 'active'
-                                ? 'تم إيقاف مفتاح الترخيص'
-                                : 'تم تفعيل مفتاح الترخيص'
-                            );
-                          }}
+                          onClick={() => void onToggleStatus(lic)}
+                          disabled={!lic.id || lic.status === 'revoked'}
                           className={`px-2 py-1 rounded text-[11px] font-semibold ${
                             lic.status === 'active'
                               ? 'text-rose-400 hover:bg-rose-500/10'
@@ -330,50 +261,6 @@ export function KeysView({
         </div>
       </div>
 
-      {/* QR Code Modal */}
-      {qrModalLicense && (
-        <div className="fixed inset-0 z-[10001] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#101624] border border-blue-500/30 rounded-lg p-6 text-center shadow-2xl animate-in fade-in">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="font-semibold text-slate-100 text-sm">رمز QR للمفتاح</h3>
-              <button
-                onClick={() => setQrModalLicense(null)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="bg-white p-4 rounded-lg inline-block mb-4">
-              <canvas ref={qrCanvasRef} width={200} height={200} />
-            </div>
-
-            <div className="font-mono text-xs font-semibold text-blue-400 mb-2 select-all">
-              {qrModalLicense.license_key}
-            </div>
-            <div className="text-xs text-slate-400 mb-6">
-              {qrModalLicense.client_name} — {qrModalLicense.bot_name}
-            </div>
-
-            <div className="flex gap-2 justify-center">
-              <button
-                onClick={downloadQR}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow-md"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>تحميل PNG</span>
-              </button>
-
-              <button
-                onClick={() => setQrModalLicense(null)}
-                className="px-4 py-2 rounded-lg border border-white/10 text-slate-300 text-xs font-semibold"
-              >
-                إغلاق
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

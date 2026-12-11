@@ -1,7 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = 'https://xvmyeoxmexjruinzlgdv.supabase.co';
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2bXllb3htZXhqcnVpbnpsZ2R2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU1MjU1ODEsImV4cCI6MjEwMTEwMTU4MX0.aCh4ekaYNuA2RLS2EVNTyRTGQ7CqAWBzNwVHPpn7flM';
+// Public values only (URL + publishable/anon key). Never put a secret key here.
+const supabaseUrl =
+  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xvmyeoxmexjruinzlgdv.supabase.co';
+const supabaseAnonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2bXllb3htZXhqcnVpbnpsZ2R2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU1MjU1ODEsImV4cCI6MjEwMTEwMTU4MX0.aCh4ekaYNuA2RLS2EVNTyRTGQ7CqAWBzNwVHPpn7flM';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
