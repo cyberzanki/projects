@@ -20,6 +20,7 @@ import { GenerateLicenseView } from '@/components/views/GenerateLicenseView';
 
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { useLicenses } from '@/hooks/useLicenses';
 import { 
   INITIAL_LICENSES, 
   INITIAL_HISTORY,
@@ -38,6 +39,11 @@ export default function DashboardApp() {
   const [cmdOpen, setCmdOpen] = useState(false);
 
   const [userData, setUserData] = useState<any>(null);
+
+  const authedUserId = user?.uid || user?.id;
+  const isRealUser = Boolean(authedUserId) && authedUserId !== 'DEMO-TRADER-VIP';
+  const licenseApi = useLicenses(isRealUser);
+  const visibleLicenses = isRealUser ? licenseApi.licenses : INITIAL_LICENSES;
 
   useEffect(() => {
     setMounted(true);
@@ -133,7 +139,7 @@ export default function DashboardApp() {
       case 'charts': return <ChartsView theme={theme} />;
       case 'bots': 
         return <BotsView onGoGenerate={() => setCurrentPage('generate')} />;
-      case 'keys': return <KeysView licenses={INITIAL_LICENSES} onAddLicense={() => {}} onToggleStatus={() => {}} />;
+      case 'keys': return <KeysView licenses={visibleLicenses} onIssue={licenseApi.issue} onToggleStatus={licenseApi.toggle} />;
       case 'market': 
         return <MarketplaceView 
           strategies={INITIAL_STRATEGIES}
@@ -160,12 +166,12 @@ export default function DashboardApp() {
           alerts={[]}
           onClearAlerts={() => {}}
         />;
-      case 'generate': return <GenerateLicenseView onAddLicense={() => {}} />;
+      case 'generate': return <GenerateLicenseView onIssue={licenseApi.issue} />;
       case 'affiliate': return <AffiliateView />;
       case 'developer': return <DeveloperView partnerId="PARTNER_123" />;
       case 'overview':
       default:
-        return <OverviewView licenses={INITIAL_LICENSES} tradeHistory={history} />;
+        return <OverviewView licenses={visibleLicenses} tradeHistory={history} />;
     }
   };
 

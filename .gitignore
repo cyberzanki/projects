@@ -4,3 +4,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Real license secret for the MQL5 include (never commit)
+mql5/Include/NZ/NZ_LicenseConfig.mqh
